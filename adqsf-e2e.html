@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vHav3UGBxbgNbmHQZM75E8TT4+eVd91BGyn8nXkMOfk=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://bnepaoglyybxgmcreydh.supabase.co https://challenges.cloudflare.com; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>ADQSF — Uji End-to-End Staging</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f9;color:#142a45;font-family:system-ui,sans-serif;padding:clamp(16px,5vw,48px)}main{max-width:690px;margin:auto;background:white;border:1px solid #d6e1ee;border-top:5px solid #2563eb;padding:clamp(18px,5vw,40px);border-radius:16px;box-shadow:0 12px 35px #142a4512}h1{font-size:clamp(24px,4vw,32px);margin:16px 0 8px}p{line-height:1.6;color:#435975}.tag{display:inline-block;background:#fff1d2;color:#805100;font-weight:700;font-size:.8rem;padding:6px 10px;border-radius:6px}dl{background:#f3f6fa;border-radius:10px;padding:16px;margin:20px 0}dt{font-size:.8rem;color:#435975}dd{margin:4px 0 12px;font-weight:600;overflow-wrap:anywhere}dd:last-child{margin-bottom:0}.check{display:flex;gap:10px;align-items:flex-start;line-height:1.5;margin:20px 0}.check input{width:18px;height:18px;flex-shrink:0}button{width:100%;padding:14px 16px;background:#1d4ed8;color:white;font:inherit;font-weight:700;border:0;border-radius:8px;cursor:pointer}button:disabled{background:#dce4ee;color:#52647c;cursor:not-allowed}#widget{min-height:65px;overflow:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f6fa;border-radius:8px;padding:14px;font: .87rem/1.5 ui-monospace,monospace}footer{font-size:.8rem;border-top:1px solid #d6e1ee;padding-top:14px;color:#435975}button:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
+</style>
+</head>
+<body><main>
+<span class="tag">STAGING · BUKAN PRODUCTION</span>
+<h1>Uji End-to-End ADQSF v1.7</h1>
+<p>Uji satu inquiry simulasi. Data telah ditentukan dan tidak memuat informasi pelanggan.</p>
+<dl><dt>Nama</dt><dd>ADQSF TEST EFT-01</dd><dt>WhatsApp simulasi</dt><dd>0000000000</dd><dt>Email simulasi</dt><dd>security-test@example.invalid</dd><dt>Deskripsi</dt><dd>Inquiry simulasi positif ADQSF Edge Function v1.7 di staging.</dd></dl>
+<h2>Verifikasi keamanan</h2>
+<div id="widget"></div>
+<p id="status" role="status" aria-live="polite">Menunggu widget Turnstile…</p>
+<label class="check"><input type="checkbox" id="consent" disabled><span>Saya menyetujui satu inquiry simulasi di staging dan satu notifikasi ke inbox pengujian.</span></label>
+<button id="send" type="button" disabled>Kirim satu inquiry simulasi</button>
+<h2>Hasil request</h2>
+<pre id="result" aria-live="polite">Belum dikirim.</pre>
+<footer>Jangan muat ulang atau kirim ulang apabila hasil belum terkonfirmasi. Periksa database dan inbox terlebih dahulu.</footer>
+</main><script>
+(() => {
+  "use strict";
+  const allowed = "https://staging.aplikasikund.com";
+  const endpoint = "https://bnepaoglyybxgmcreydh.supabase.co/functions/v1/inquiry-notify";
+  const byId = id => document.getElementById(id);
+  const status = byId("status"), result = byId("result"), consent = byId("consent"), send = byId("send");
+  const data = Object.freeze({
+    full_name: "ADQSF TEST EFT-01",
+    whatsapp: "0000000000",
+    email: "security-test@example.invalid",
+    description: "Inquiry simulasi positif ADQSF Edge Function v1.7 di staging.",
+    inquiry_type: "Konsultasi",
+    website: ""
+  });
+  let token = "", attempted = false, wid;
+  function enable() { send.disabled = attempted || !token || !consent.checked; }
+  function invalidate(message) {
+    token = "";
+    if (!attempted) status.textContent = message;
+    enable();
+  }
+  if (location.origin !== allowed) {
+    status.textContent = "Diblokir: buka hanya https://staging.aplikasikund.com/adqsf-e2e.html.";
+    return;
+  }
+  consent.disabled = false;
+  consent.addEventListener("change", enable);
+  send.addEventListener("click", async () => {
+    if (attempted || !token || !consent.checked || location.origin !== allowed) return;
+    attempted = true;
+    const captured = token;
+    token = "";
+    consent.disabled = true;
+    enable();
+    status.textContent = "Mengirim satu inquiry simulasi…";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({mode: "submit", data, turnstile_token: captured}),
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal
+      });
+      const j = await res.json().catch(() => null);
+      const output = {http_status: res.status};
+      if (j && typeof j === "object") {
+        for (const key of ["ok", "id", "request_id", "error", "skipped"]) {
+          if (typeof j[key] === "boolean" || typeof j[key] === "string") output[key] = typeof j[key] === "string" ? j[key].slice(0, 240) : j[key];
+        }
+      }
+      const success = res.status === 201 && j?.ok === true && typeof j.id === "string" && /^[0-9a-f-]{36}$/i.test(j.id);
+      status.textContent = success ? "Inquiry diterima. Verifikasi database dan inbox secara terpisah." : "Hasil belum sesuai target. Jangan ulangi sebelum database diperiksa.";
+      result.textContent = JSON.stringify(output, null, 2);
+    } catch {
+      status.textContent = "Status pengiriman belum dapat dipastikan. Jangan ulangi sebelum database diperiksa.";
+      result.textContent = "Tidak ada respons HTTP yang dapat dikonfirmasi.";
+    } finally {
+      clearTimeout(timer);
+      if (wid !== undefined) { try { window.turnstile.remove(wid); } catch {} }
+    }
+  });
+  const script = document.createElement("script");
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  script.async = true;
+  script.addEventListener("load", () => {
+    try {
+      window.turnstile.ready(() => {
+        wid = window.turnstile.render("#widget", {
+          sitekey: "0x4AAAAAAGux2IyhUWMaa-ea",
+          action: "contact_inquiry",
+          callback: value => {
+            if (attempted) return;
+            token = typeof value === "string" ? value : "";
+            status.textContent = token ? "Verifikasi berhasil. Centang persetujuan dan kirim satu kali." : "Token belum tersedia.";
+            enable();
+          },
+          "expired-callback": () => invalidate("Token kedaluwarsa. Selesaikan kembali verifikasi sebelum mengirim."),
+          "error-callback": () => invalidate("Widget tidak dapat memverifikasi. Jangan kirim."),
+          "timeout-callback": () => invalidate("Verifikasi melewati batas waktu.")
+        });
+      });
+    } catch { invalidate("Widget tidak dapat dimuat."); }
+  });
+  script.addEventListener("error", () => invalidate("Script Turnstile gagal dimuat."));
+  document.head.appendChild(script);
+})();
+</script></body></html>
